@@ -8,6 +8,7 @@ services:
     environment:
       PORT: ${PORT:-7777}
       SITE_BASE_URL: ${SITE_BASE_URL:-http://localhost:3005}
+      KICK_WEBHOOK_URL: ${KICK_WEBHOOK_URL:-}
       STORAGE: ${STORAGE:-memory}
       SQLITE_PATH: /data/twitch-mock.sqlite
     volumes:

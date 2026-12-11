@@ -1,0 +1,319 @@
+{
+  "generatedFrom": "https://docs.kick.com/events/event-types",
+  "entries": [
+    {
+      "type": "chat.message.sent",
+      "name": "Chat Message",
+      "version": 1,
+      "description": "Fired when a message has been sent in a stream's chat.",
+      "event": {
+        "message_id": "01J9K2M4N6P8Q0R2S4T6V8W0Y2",
+        "replies_to": null,
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "sender": {
+          "is_anonymous": false,
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer",
+          "identity": {
+            "username_color": "#53FC18",
+            "badges": [
+              {
+                "text": "Subscriber",
+                "type": "subscriber",
+                "count": 3
+              }
+            ]
+          }
+        },
+        "content": "Hello from Kick chat!",
+        "emotes": [],
+        "created_at": "2025-01-14T16:08:06Z"
+      }
+    },
+    {
+      "type": "channel.followed",
+      "name": "Channel Follow",
+      "version": 1,
+      "description": "Fired when a user follows a channel.",
+      "event": {
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "follower": {
+          "is_anonymous": false,
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer",
+          "identity": null
+        }
+      }
+    },
+    {
+      "type": "channel.subscription.new",
+      "name": "Channel Subscription Created",
+      "version": 1,
+      "description": "Fired when a user first subscribes to a channel.",
+      "event": {
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "subscriber": {
+          "is_anonymous": false,
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer",
+          "identity": null
+        },
+        "duration": 1,
+        "created_at": "2025-01-14T16:08:06Z",
+        "expires_at": "2025-02-14T16:08:06Z"
+      }
+    },
+    {
+      "type": "channel.subscription.renewal",
+      "name": "Channel Subscription Renewal",
+      "version": 1,
+      "description": "Fired when a user's subscription to a channel is renewed.",
+      "event": {
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "subscriber": {
+          "is_anonymous": false,
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer",
+          "identity": null
+        },
+        "duration": 3,
+        "created_at": "2025-01-14T16:08:06Z",
+        "expires_at": "2025-02-14T16:08:06Z"
+      }
+    },
+    {
+      "type": "channel.subscription.gifts",
+      "name": "Channel Subscription Gifts",
+      "version": 1,
+      "description": "Fired when a user gifts subscriptions to a channel.",
+      "event": {
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "gifter": {
+          "is_anonymous": false,
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer",
+          "identity": null
+        },
+        "giftees": [
+          {
+            "is_anonymous": false,
+            "user_id": 67890,
+            "username": "MockBot",
+            "is_verified": false,
+            "profile_picture": "https://example.com/mockbot.jpg",
+            "channel_slug": "mockbot",
+            "identity": null
+          }
+        ],
+        "created_at": "2025-01-14T16:08:06Z",
+        "expires_at": "2025-02-14T16:08:06Z"
+      }
+    },
+    {
+      "type": "channel.reward.redemption.updated",
+      "name": "Channel Reward Redemption Updated",
+      "version": 1,
+      "description": "Fired when a channel reward is redeemed or its status is updated.",
+      "event": {
+        "id": "01KBHE78QE4HZY1617DK5FC7YD",
+        "user_input": "Hydrate!",
+        "status": "pending",
+        "redeemed_at": "2025-12-02T22:54:19.323Z",
+        "reward": {
+          "id": "01KBHE7RZNHB0SKDV1H86CD4F3",
+          "title": "Hydrate",
+          "cost": 1000,
+          "description": "Drink some water"
+        },
+        "redeemer": {
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer"
+        },
+        "broadcaster": {
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer"
+        }
+      }
+    },
+    {
+      "type": "livestream.status.updated",
+      "name": "Livestream Status Updated",
+      "version": 1,
+      "description": "Fired when a stream's status has been updated (started or ended).",
+      "event": {
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "is_live": true,
+        "title": "Mock Stream",
+        "started_at": "2025-01-01T11:00:00Z",
+        "ended_at": null
+      }
+    },
+    {
+      "type": "livestream.metadata.updated",
+      "name": "Livestream Metadata Updated",
+      "version": 1,
+      "description": "Fired when a stream's metadata has been updated (title, category, language).",
+      "event": {
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "metadata": {
+          "title": "Mock Stream",
+          "language": "en",
+          "has_mature_content": false,
+          "category": {
+            "id": 15,
+            "name": "Just Chatting",
+            "thumbnail": "https://example.com/just-chatting.jpg"
+          }
+        }
+      }
+    },
+    {
+      "type": "moderation.banned",
+      "name": "Moderation Banned",
+      "version": 1,
+      "description": "Fired when a user has been banned or timed out from a channel.",
+      "event": {
+        "broadcaster": {
+          "is_anonymous": false,
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer",
+          "identity": null
+        },
+        "moderator": {
+          "is_anonymous": false,
+          "user_id": 67890,
+          "username": "MockBot",
+          "is_verified": false,
+          "profile_picture": "https://example.com/mockbot.jpg",
+          "channel_slug": "mockbot",
+          "identity": null
+        },
+        "banned_user": {
+          "is_anonymous": false,
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer",
+          "identity": null
+        },
+        "metadata": {
+          "reason": "Rule violation",
+          "created_at": "2025-01-14T16:08:05Z",
+          "expires_at": null
+        }
+      }
+    },
+    {
+      "type": "kicks.gifted",
+      "name": "Kicks Gifted",
+      "version": 1,
+      "description": "Fired when a user gifts KICKs to a channel.",
+      "event": {
+        "broadcaster": {
+          "user_id": 12345,
+          "username": "MockStreamer",
+          "is_verified": true,
+          "profile_picture": "https://example.com/mockstreamer.jpg",
+          "channel_slug": "mockstreamer"
+        },
+        "sender": {
+          "user_id": 99999,
+          "username": "Viewer",
+          "is_verified": false,
+          "profile_picture": "https://example.com/viewer.jpg",
+          "channel_slug": "viewer"
+        },
+        "gift": {
+          "amount": 500,
+          "name": "Rage Quit",
+          "type": "LEVEL_UP",
+          "tier": "MID",
+          "message": "gg",
+          "pinned_time_seconds": 600
+        },
+        "created_at": "2025-10-20T04:00:08.634Z"
+      }
+    }
+  ]
+}

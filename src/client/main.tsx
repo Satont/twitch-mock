@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Controls } from './Controls';
 import { Events } from './Events';
+import { Kick } from './Kick';
 import { Rewards } from './Rewards';
 import { Chat } from './Chat';
+import { Users } from './Users';
 import { Icon, request } from './shared';
 import './styles.css';
 
-type Page = 'overview' | 'events' | 'rewards' | 'chat' | 'settings';
+type Page = 'overview' | 'events' | 'kick' | 'users' | 'rewards' | 'chat' | 'settings';
 
 const pages: { id: Page; title: string; description: string; icon: string }[] = [
   {
@@ -21,6 +23,18 @@ const pages: { id: Page; title: string; description: string; icon: string }[] = 
     title: 'EventSub',
     description: 'Explore and trigger events for connected clients',
     icon: 'events',
+  },
+  {
+    id: 'kick',
+    title: 'Kick EventSub',
+    description: 'Configure Kick webhook delivery, subscriptions, and trigger signed events',
+    icon: 'webhook',
+  },
+  {
+    id: 'users',
+    title: 'Users',
+    description: 'Manage seeded and custom mock users for Twitch and Kick APIs',
+    icon: 'users',
   },
   {
     id: 'rewards',
@@ -104,7 +118,7 @@ function App() {
         </a>
         <div className="side-label">Workspace</div>
         <nav className="navigation" aria-label="Main navigation">
-          {pages.slice(0, 4).map((item) => (
+          {pages.slice(0, 6).map((item) => (
             <a
               key={item.id}
               href={
@@ -131,6 +145,8 @@ function App() {
                     {
                       overview: 'Overview',
                       events: 'Events',
+                      kick: 'Kick',
+                      users: 'Users',
                       rewards: 'Rewards',
                       chat: 'Chat',
                       settings: 'Settings',
@@ -212,6 +228,8 @@ function App() {
             <Controls key={page} tab={page} onStream={setOnline} />
           )}{' '}
           {page === 'events' && <Events />}
+          {page === 'kick' && <Kick />}
+          {page === 'users' && <Users />}
           {page === 'rewards' && <Rewards />}
           {page === 'chat' && <Chat />}
         </main>
