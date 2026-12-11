@@ -85,10 +85,14 @@ BOT_REFRESH_TOKEN=mock-bot-refresh-token
 
 Use container service names instead of `localhost` when connecting from a different container. The seeded broadcaster is `12345` / `mockstreamer`; the bot is `67890` / `mockbot`.
 
-### Kick EventSub (Webhooks)
+### Kick API & EventSub (Webhooks)
 
-Kick EventSub endpoints are served on the same HTTP API port (default **7777**):
+Kick OAuth, REST API, and EventSub endpoints are served on the same HTTP API port (default **7777**):
 
+- `GET /oauth/authorize`, `POST /oauth/token`, `POST /oauth/revoke` — Kick OAuth 2.1 token flow (`client_credentials`, `authorization_code`, `refresh_token`).
+- `POST /public/v1/token/introspect` — validates the bearer token.
+- `GET /public/v1/channels`, `PATCH /public/v1/channels` — looks up channels by `slug` or `broadcaster_user_id` and updates title/category.
+- `GET /public/v1/users`, `GET /public/v1/livestreams` — returns users and currently live streams.
 - `GET /public/v1/public-key` — returns the RSA-2048 PEM public key (`{ data: { public_key }, message: "OK" }`) used to verify `Kick-Event-Signature`.
 - `GET /public/v1/events/subscriptions` — lists active webhook subscriptions (optional `?broadcaster_user_id=<id>`).
 - `POST /public/v1/events/subscriptions` — subscribes to one or more Kick events (`method: "webhook"`).

@@ -11,6 +11,178 @@ const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const DEFAULT_APP_ID = '01J9K2M4N6P8Q0R2S4T6V8W0Y2';
 const DEFAULT_BROADCASTER_USER_ID = 12345;
 const MAX_DELIVERIES = 50;
+const KICK_SCOPES = 'user:read channel:read channel:write chat:write events:subscribe';
+
+const KNOWN_KICK_USERS = [
+  {
+    user_id: 12345,
+    slug: 'mockstreamer',
+    name: 'MockStreamer',
+    email: 'mockstreamer@example.com',
+    profile_picture: 'https://example.com/mockstreamer.jpg',
+  },
+  {
+    user_id: 67890,
+    slug: 'mockbot',
+    name: 'MockBot',
+    email: 'mockbot@example.com',
+    profile_picture: 'https://example.com/mockbot.jpg',
+  },
+  {
+    user_id: 99999,
+    slug: 'viewer',
+    name: 'Viewer',
+    email: 'viewer@example.com',
+    profile_picture: 'https://example.com/viewer.jpg',
+  },
+] as const;
+
+function slugToUserId(slug: string): number {
+  let hash = 2166136261;
+
+  for (let index = 0; index < slug.length; index++) {
+    hash ^= slug.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+
+  return 100000 + ((hash >>> 0) % 900000000);
+}
+
+function kickUserBySlug(rawSlug: string) {
+  const slug = rawSlug.trim().replace(/^@/, '').toLowerCase();
+  const known = KNOWN_KICK_USERS.find((entry) => entry.slug === slug);
+
+  if (known) return { ...known };
+
+  return {
+    user_id: slugToUserId(slug),
+    slug,
+    name: slug,
+    email: `${slug}@example.com`,
+    profile_picture: `https://example.com/${encodeURIComponent(slug)}.jpg`,
+  };
+}
+
+function kickUserById(userId: number) {
+  const known = KNOWN_KICK_USERS.find((entry) => entry.user_id === userId);
+
+  if (known) return { ...known };
+
+  const slug = `user_${userId}`;
+
+  return {
+    user_id: userId,
+    slug,
+    name: slug,
+    email: `${slug}@example.com`,
+    profile_picture: `https://example.com/${slug}.jpg`,
+  };
+}
+
+function kickChannelDocument(core: Core, userId: number, slug: string): Document {
+  const isDefault = userId === DEFAULT_BROADCASTER_USER_ID;
+  const online = isDefault && Boolean(core.data.stream.online);
+  const title = isDefault ? String(core.data.stream.title || 'Mock Stream') : `${slug} stream`;
+  const categoryId = isDefault ? Number(core.data.stream.game_id) || 1 : 1;
+
+  const categoryName = isDefault
+    ? String(core.data.stream.game_name || 'Just Chatting')
+    : 'Just Chatting';
+
+  return {
+    active_subscribers_count: 0,
+    banner_picture: '',
+    broadcaster_user_id: userId,
+    canceled_subscribers_count: 0,
+    category: {
+      id: categoryId,
+      name: categoryName,
+      thumbnail: '',
+    },
+    channel_description: isDefault ? core.data.description : '',
+    slug,
+    stream: {
+      custom_tags: [],
+      is_live: online,
+      is_mature: false,
+      key: '',
+      language: 'en',
+      start_time: online ? String(core.data.stream.started_at || now()) : '',
+      thumbnail: '',
+      url: `https://kick.com/${slug}`,
+      viewer_count: online ? Number(core.data.stream.viewer_count) || 0 : 0,
+    },
+    stream_title: title,
+  };
+}
+
+export async function kickOAuth(core: Core, req: Request, siteURL: string): Promise<Response> {
+  const url = new URL(req.url);
+  const path = url.pathname;
+  const method = req.method;
+
+  if (path === '/oauth/authorize' && method === 'GET') {
+    const redirectUri = url.searchParams.get('redirect_uri');
+
+    const target = redirectUri
+      ? new URL(redirectUri)
+      : new URL('login', siteURL.endsWith('/') ? siteURL : `${siteURL}/`);
+
+    target.searchParams.set('code', 'mock_kick_code_1234567890');
+
+    if (url.searchParams.has('state'))
+      target.searchParams.set('state', url.searchParams.get('state')!);
+
+    return Response.redirect(target, 302);
+  }
+
+  if (path === '/oauth/token' && method === 'POST') {
+    const contentType = req.headers.get('content-type') || '';
+
+    const form = contentType.includes('application/x-www-form-urlencoded')
+      ? new URLSearchParams(await req.text())
+      : new URLSearchParams();
+
+    const param = (key: string) => url.searchParams.get(key) ?? form.get(key);
+    const grant = param('grant_type');
+
+    if (grant === 'client_credentials') {
+      return json({
+        access_token: 'mock-kick-app-token',
+        token_type: 'Bearer',
+        expires_in: 99999999,
+      });
+    }
+
+    if (grant === 'refresh_token' && core.data.auth.rejectRefresh) {
+      return json({ error: 'invalid_grant', message: 'Invalid refresh token' }, 400);
+    }
+
+    if (grant === 'authorization_code' || grant === 'refresh_token') {
+      if (grant === 'authorization_code') {
+        core.data.auth = { rejectRefresh: false, invalidAccessToken: false, missingScopes: [] };
+      } else {
+        core.data.auth.invalidAccessToken = false;
+      }
+
+      core.save();
+
+      return json({
+        access_token: `mock-kick-user-token-${id()}`,
+        token_type: 'Bearer',
+        refresh_token: `mock-kick-user-refresh-${id()}`,
+        expires_in: 99999999,
+        scope: KICK_SCOPES,
+      });
+    }
+
+    return json({ error: 'unsupported_grant_type', message: 'unsupported grant_type' }, 400);
+  }
+
+  if (path === '/oauth/revoke' && method === 'POST') return json({});
+
+  return kickError(404, 'not found');
+}
 
 export function ulid(timestamp = Date.now()): string {
   let time = Math.max(0, Math.floor(timestamp));
@@ -147,6 +319,192 @@ export async function kickApi(core: Core, req: Request): Promise<Response> {
 
     return json({
       data: { public_key: publicKey },
+      message: 'OK',
+    });
+  }
+
+  const token = (req.headers.get('authorization') ?? '').replace(/^\S+\s+/, '').trim();
+
+  const isInvalidUserToken =
+    /^mock-kick-user-token(?:-|$)/.test(token) && core.data.auth.invalidAccessToken;
+
+  if (path === '/public/v1/token/introspect' && method === 'POST') {
+    if (!token || isInvalidUserToken) {
+      return json({ data: { active: false }, message: 'OK' });
+    }
+
+    const isApp = token === 'mock-kick-app-token';
+
+    return json({
+      data: {
+        active: true,
+        client_id: 'mock',
+        exp: Math.floor(Date.now() / 1000) + 99999999,
+        scope: isApp ? '' : KICK_SCOPES,
+        token_type: 'Bearer',
+      },
+      message: 'OK',
+    });
+  }
+
+  if (isInvalidUserToken) return kickError(401, 'Unauthorized');
+
+  if (path === '/public/v1/channels') {
+    if (method === 'GET') {
+      const rawSlugs = url.searchParams
+        .getAll('slug')
+        .map((value) => value.trim())
+        .filter(Boolean);
+
+      const rawIds = url.searchParams
+        .getAll('broadcaster_user_id')
+        .map((value) => value.trim())
+        .filter(Boolean);
+
+      const channels: Document[] = [];
+      const seen = new Set<number>();
+
+      if (!rawSlugs.length && !rawIds.length) {
+        const def = kickUserById(DEFAULT_BROADCASTER_USER_ID);
+        channels.push(kickChannelDocument(core, def.user_id, def.slug));
+      } else {
+        for (const rawId of rawIds) {
+          const parsedId = Number(rawId);
+
+          if (!Number.isInteger(parsedId) || parsedId <= 0)
+            return kickError(400, 'invalid broadcaster_user_id');
+
+          if (seen.has(parsedId)) continue;
+          seen.add(parsedId);
+          const resolved = kickUserById(parsedId);
+          channels.push(kickChannelDocument(core, resolved.user_id, resolved.slug));
+        }
+
+        for (const rawSlug of rawSlugs) {
+          const resolved = kickUserBySlug(rawSlug);
+
+          if (!resolved.slug) return kickError(400, 'invalid slug');
+
+          if (seen.has(resolved.user_id)) continue;
+          seen.add(resolved.user_id);
+          channels.push(kickChannelDocument(core, resolved.user_id, resolved.slug));
+        }
+      }
+
+      return json({ data: channels, message: 'OK' });
+    }
+
+    if (method === 'PATCH') {
+      const raw = await req.text();
+      let body: Document;
+
+      try {
+        const parsed = raw ? JSON.parse(raw) : {};
+
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+          return kickError(400, 'invalid JSON body');
+
+        body = parsed;
+      } catch {
+        return kickError(400, 'invalid JSON body');
+      }
+
+      if (typeof body.stream_title === 'string') core.data.stream.title = body.stream_title;
+
+      if (body.category_id !== undefined && body.category_id !== null)
+        core.data.stream.game_id = String(body.category_id);
+
+      core.save();
+
+      return noContent();
+    }
+  }
+
+  if (path === '/public/v1/users' && method === 'GET') {
+    const rawIds = url.searchParams
+      .getAll('id')
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+    const users: Document[] = [];
+    const seen = new Set<number>();
+
+    if (!rawIds.length) {
+      const def = kickUserById(DEFAULT_BROADCASTER_USER_ID);
+      users.push({
+        email: def.email,
+        name: def.name,
+        profile_picture: def.profile_picture,
+        user_id: def.user_id,
+      });
+    } else {
+      for (const rawId of rawIds) {
+        const parsedId = Number(rawId);
+
+        if (!Number.isInteger(parsedId) || parsedId <= 0) return kickError(400, 'invalid user id');
+
+        if (seen.has(parsedId)) continue;
+        seen.add(parsedId);
+        const resolved = kickUserById(parsedId);
+        users.push({
+          email: resolved.email,
+          name: resolved.name,
+          profile_picture: resolved.profile_picture,
+          user_id: resolved.user_id,
+        });
+      }
+    }
+
+    return json({ data: users, message: 'OK' });
+  }
+
+  if (path === '/public/v1/livestreams' && method === 'GET') {
+    const rawIds = url.searchParams
+      .getAll('broadcaster_user_id')
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+    let filterIds: Set<number> | null = null;
+
+    if (rawIds.length) {
+      filterIds = new Set<number>();
+
+      for (const rawId of rawIds) {
+        const parsedId = Number(rawId);
+
+        if (!Number.isInteger(parsedId) || parsedId <= 0)
+          return kickError(400, 'invalid broadcaster_user_id');
+
+        filterIds.add(parsedId);
+      }
+    }
+
+    const isLive =
+      Boolean(core.data.stream.online) &&
+      (!filterIds || filterIds.has(DEFAULT_BROADCASTER_USER_ID));
+
+    return json({
+      data: isLive
+        ? [
+            {
+              broadcaster_user_id: DEFAULT_BROADCASTER_USER_ID,
+              category: {
+                id: Number(core.data.stream.game_id) || 1,
+                name: String(core.data.stream.game_name || 'Just Chatting'),
+                thumbnail: '',
+              },
+              channel_id: DEFAULT_BROADCASTER_USER_ID,
+              custom_tags: [],
+              has_mature_content: false,
+              language: 'en',
+              slug: 'mockstreamer',
+              started_at: String(core.data.stream.started_at || now()),
+              stream_title: String(core.data.stream.title || 'Mock Stream'),
+              thumbnail: '',
+              viewer_count: Number(core.data.stream.viewer_count) || 0,
+            },
+          ]
+        : [],
       message: 'OK',
     });
   }
@@ -339,6 +697,35 @@ export async function deliverKickEvent(
     at: timestamp,
     data: clone(event),
   };
+
+  if (type === 'livestream.status.updated') {
+    const isLive = Boolean(event.is_live);
+
+    if (isLive && !core.data.stream.online) {
+      core.data.stream.started_at =
+        typeof event.started_at === 'string' ? event.started_at : timestamp;
+    }
+
+    core.data.stream.online = isLive;
+
+    if (typeof event.title === 'string') core.data.stream.title = event.title;
+  }
+
+  if (
+    type === 'livestream.metadata.updated' &&
+    event.metadata &&
+    typeof event.metadata === 'object'
+  ) {
+    if (typeof event.metadata.title === 'string') core.data.stream.title = event.metadata.title;
+
+    if (event.metadata.category && typeof event.metadata.category === 'object') {
+      if (event.metadata.category.id !== undefined)
+        core.data.stream.game_id = String(event.metadata.category.id);
+
+      if (typeof event.metadata.category.name === 'string')
+        core.data.stream.game_name = event.metadata.category.name;
+    }
+  }
 
   core.data.feed.push(feedItem);
   core.data.feed = core.data.feed.slice(-300);
