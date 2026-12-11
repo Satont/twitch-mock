@@ -1,5 +1,18 @@
 import operations from '../data/operations.json';
-import { Core, broad, buildEvent, clone, definition, id, match, merge, now, user } from './core';
+import {
+  Core,
+  broad,
+  buildEvent,
+  clone,
+  definition,
+  findTwitchUserById,
+  findTwitchUserByLogin,
+  id,
+  match,
+  merge,
+  now,
+  user,
+} from './core';
 import { isDeepStrictEqual } from 'node:util';
 import { admin, applyReward, redemptionEvent, rewardEvent, validateReward } from './admin';
 import type { Document } from './storage';
@@ -238,51 +251,44 @@ async function helix(core: Core, req: Request, url: URL): Promise<Response> {
   }
 
   if (path === '/helix/users' && method === 'GET') {
-    const ids = q.getAll('id'),
-      logins = q.getAll('login');
+    const ids = q
+      .getAll('id')
+      .map((value) => value.trim())
+      .filter(Boolean);
+
+    const logins = q
+      .getAll('login')
+      .map((value) => value.trim())
+      .filter(Boolean);
 
     if (!ids.length && !logins.length)
       ids.push(req.headers.get('authorization')?.includes('mock-bot-token') ? '67890' : '12345');
 
-    const users = [
-      ...ids.map((value) => user(value.trim())),
-      ...logins.map((value) => {
-        const login = value.trim().replace(/^@/, '').toLowerCase();
-
-        return login === 'mockstreamer'
-          ? user('12345')
-          : login === 'mockbot'
-            ? user('67890')
-            : login === 'viewer'
-              ? user('99999')
-              : user(login, login, login);
-      }),
-    ].filter((value) => value.id);
+    const resolved = [
+      ...ids.map((value) => findTwitchUserById(core, value)),
+      ...logins.map((value) => findTwitchUserByLogin(core, value)),
+    ].filter((entry): entry is NonNullable<typeof entry> => entry !== undefined);
 
     return json({
       data: [
         ...new Map(
-          users.map((u) => [
-            u.id,
+          resolved.map((entry) => [
+            entry.id,
             {
-              id: u.id,
-              login: u.login,
-              display_name: u.name,
+              id: entry.id,
+              login: entry.login,
+              display_name: entry.display_name,
               type: '',
-              broadcaster_type: u.id === '12345' ? core.data.account.broadcaster_type : '',
+              broadcaster_type:
+                entry.id === '12345' ? core.data.account.broadcaster_type : entry.broadcaster_type,
               description:
-                u.id === '12345'
-                  ? core.data.description || 'Mock streamer'
-                  : u.id === '67890'
-                    ? 'Mock bot'
-                    : '',
-              profile_image_url: '',
-              offline_image_url: '',
+                entry.id === '12345'
+                  ? core.data.description || entry.description
+                  : entry.description,
+              profile_image_url: entry.profile_image_url,
+              offline_image_url: entry.offline_image_url,
               view_count: 0,
-              created_at:
-                u.id === '12345' || u.id === '67890'
-                  ? '2020-01-01T00:00:00Z'
-                  : '2021-06-01T00:00:00Z',
+              created_at: entry.created_at,
             },
           ]),
         ).values(),

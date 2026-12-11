@@ -4,9 +4,86 @@ import { dirname } from 'node:path';
 
 export type Document = Record<string, any>;
 
+export interface TwitchUser {
+  id: string;
+  login: string;
+  display_name: string;
+  description: string;
+  profile_image_url: string;
+  offline_image_url: string;
+  broadcaster_type: string;
+  created_at: string;
+}
+
+export const DEFAULT_TWITCH_USERS: readonly TwitchUser[] = [
+  {
+    id: '12345',
+    login: 'mockstreamer',
+    display_name: 'MockStreamer',
+    description: 'Mock streamer',
+    profile_image_url: '',
+    offline_image_url: '',
+    broadcaster_type: 'partner',
+    created_at: '2020-01-01T00:00:00Z',
+  },
+  {
+    id: '67890',
+    login: 'mockbot',
+    display_name: 'MockBot',
+    description: 'Mock bot',
+    profile_image_url: '',
+    offline_image_url: '',
+    broadcaster_type: '',
+    created_at: '2020-01-01T00:00:00Z',
+  },
+  {
+    id: '99999',
+    login: 'viewer',
+    display_name: 'Viewer',
+    description: '',
+    profile_image_url: '',
+    offline_image_url: '',
+    broadcaster_type: '',
+    created_at: '2021-06-01T00:00:00Z',
+  },
+];
+
+export interface KickUser {
+  user_id: number;
+  slug: string;
+  name: string;
+  email: string;
+  profile_picture: string;
+}
+
+export const DEFAULT_KICK_USERS: readonly KickUser[] = [
+  {
+    user_id: 12345,
+    slug: 'mockstreamer',
+    name: 'MockStreamer',
+    email: 'mockstreamer@example.com',
+    profile_picture: 'https://example.com/mockstreamer.jpg',
+  },
+  {
+    user_id: 67890,
+    slug: 'mockbot',
+    name: 'MockBot',
+    email: 'mockbot@example.com',
+    profile_picture: 'https://example.com/mockbot.jpg',
+  },
+  {
+    user_id: 99999,
+    slug: 'viewer',
+    name: 'Viewer',
+    email: 'viewer@example.com',
+    profile_picture: 'https://example.com/viewer.jpg',
+  },
+];
+
 export interface KickSnapshot {
   webhookUrl: string;
   enabled: boolean;
+  users: KickUser[];
   subscriptions: Document[];
   deliveries: Document[];
   keyPair: {
@@ -27,6 +104,7 @@ export interface Snapshot {
     missingScopes: string[];
   };
   documents: Record<string, Document[]>;
+  users: TwitchUser[];
   feed: Document[];
   subscriptions: Document[];
   conduits: Document[];
@@ -54,6 +132,7 @@ export function initialSnapshot(): Snapshot {
       missingScopes: [],
     },
     documents: {},
+    users: DEFAULT_TWITCH_USERS.map((user) => ({ ...user })),
     feed: [],
     subscriptions: [],
     conduits: [],
@@ -62,6 +141,7 @@ export function initialSnapshot(): Snapshot {
     kick: {
       webhookUrl: '',
       enabled: true,
+      users: DEFAULT_KICK_USERS.map((user) => ({ ...user })),
       subscriptions: [],
       deliveries: [],
       keyPair: {
@@ -102,9 +182,11 @@ export class Storage {
       this.data = {
         ...initial,
         ...loaded,
+        users: Array.isArray(loaded.users) ? loaded.users : initial.users,
         kick: {
           ...initial.kick,
           ...loaded.kick,
+          users: Array.isArray(loaded.kick?.users) ? loaded.kick.users : initial.kick.users,
           keyPair: {
             ...initial.kick.keyPair,
             ...loaded.kick?.keyPair,

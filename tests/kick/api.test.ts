@@ -92,7 +92,7 @@ describe('Kick OAuth and REST API', () => {
     );
   });
 
-  test('resolves seeded and arbitrary Kick channels by slug and broadcaster_user_id', async () => {
+  test('resolves seeded Kick channels and returns 404 for unknown slugs or IDs', async () => {
     const a = launch();
 
     const defaultRes = await fetch(new URL('/public/v1/channels', a.http.url), {
@@ -109,18 +109,25 @@ describe('Kick OAuth and REST API', () => {
       stream: { is_live: false, url: 'https://kick.com/mockstreamer' },
     });
 
-    const arbitrary1 = await (
-      await fetch(new URL('/public/v1/channels?slug=SomeStreamer', a.http.url))
-    ).json();
+    const seededBySlug = await fetch(new URL('/public/v1/channels?slug=MockBot', a.http.url));
+    expect(seededBySlug.status).toBe(200);
+    const seededBody = await seededBySlug.json();
+    expect(seededBody.data).toHaveLength(1);
+    expect(seededBody.data[0]).toMatchObject({
+      broadcaster_user_id: 67890,
+      slug: 'mockbot',
+    });
 
-    const arbitrary2 = await (
-      await fetch(new URL('/public/v1/channels?slug=somestreamer', a.http.url))
-    ).json();
+    const missingSlug = await fetch(new URL('/public/v1/channels?slug=nonexistent', a.http.url));
+    expect(missingSlug.status).toBe(404);
+    expect(await missingSlug.json()).toEqual({ data: {}, message: 'Channel not found' });
 
-    expect(arbitrary1.data).toHaveLength(1);
-    expect(arbitrary1.data[0].slug).toBe('somestreamer');
-    expect(arbitrary1.data[0].broadcaster_user_id).toBeGreaterThan(0);
-    expect(arbitrary1.data[0].broadcaster_user_id).toBe(arbitrary2.data[0].broadcaster_user_id);
+    const missingId = await fetch(
+      new URL('/public/v1/channels?broadcaster_user_id=999999', a.http.url),
+    );
+
+    expect(missingId.status).toBe(404);
+    expect(await missingId.json()).toEqual({ data: {}, message: 'Channel not found' });
 
     const invalid = await fetch(new URL('/public/v1/channels?broadcaster_user_id=abc', a.http.url));
     expect(invalid.status).toBe(400);
@@ -171,13 +178,100 @@ describe('Kick OAuth and REST API', () => {
     });
   });
 
-  test('returns users from /public/v1/users', async () => {
+  test('returns users from /public/v1/users and 404 for unknown user IDs', async () => {
     const a = launch();
-    const res = await fetch(new URL('/public/v1/users?id=12345&id=67890', a.http.url));
+    const res = await fetch(new URL('/public/v1/users?id=12345&id=67890&id=99999', a.http.url));
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.data).toHaveLength(2);
+    expect(body.data).toHaveLength(3);
     expect(body.data[0]).toMatchObject({ user_id: 12345, name: 'MockStreamer' });
     expect(body.data[1]).toMatchObject({ user_id: 67890, name: 'MockBot' });
+    expect(body.data[2]).toMatchObject({ user_id: 99999, name: 'Viewer' });
+
+    const missing = await fetch(new URL('/public/v1/users?id=777777', a.http.url));
+    expect(missing.status).toBe(404);
+    expect(await missing.json()).toEqual({ data: {}, message: 'User not found' });
+  });
+
+  test('supports creating and deleting custom Kick users via admin API', async () => {
+    const a = launch();
+
+    const initialList = await (await fetch(new URL('/admin/kick/users', a.admin.url))).json();
+    expect(initialList.total).toBe(3);
+
+    const createRes = await fetch(new URL('/admin/kick/users', a.admin.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slug: '@CustomStreamer', name: 'CustomStreamer' }),
+    });
+
+    expect(createRes.status).toBe(200);
+    const created = (await createRes.json()).data;
+    expect(created).toMatchObject({
+      slug: 'customstreamer',
+      name: 'CustomStreamer',
+      email: 'customstreamer@example.com',
+    });
+    expect(created.user_id).toBeGreaterThan(99999);
+
+    const channelRes = await fetch(new URL('/public/v1/channels?slug=CustomStreamer', a.http.url));
+
+    expect(channelRes.status).toBe(200);
+    expect((await channelRes.json()).data[0]).toMatchObject({
+      broadcaster_user_id: created.user_id,
+      slug: 'customstreamer',
+    });
+
+    const userRes = await fetch(new URL(`/public/v1/users?id=${created.user_id}`, a.http.url));
+
+    expect(userRes.status).toBe(200);
+    expect((await userRes.json()).data[0]).toMatchObject({
+      user_id: created.user_id,
+      name: 'CustomStreamer',
+    });
+
+    const duplicateSlug = await fetch(new URL('/admin/kick/users', a.admin.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slug: 'customstreamer' }),
+    });
+
+    expect(duplicateSlug.status).toBe(409);
+
+    const duplicateId = await fetch(new URL('/admin/kick/users', a.admin.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slug: 'another', user_id: created.user_id }),
+    });
+
+    expect(duplicateId.status).toBe(409);
+
+    const invalidSlug = await fetch(new URL('/admin/kick/users', a.admin.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ slug: 'bad slug!' }),
+    });
+
+    expect(invalidSlug.status).toBe(400);
+
+    const deleteDefault = await fetch(new URL('/admin/kick/users/delete', a.admin.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ user_id: 12345 }),
+    });
+
+    expect(deleteDefault.status).toBe(400);
+
+    const deleteRes = await fetch(new URL('/admin/kick/users/delete', a.admin.url), {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ user_id: created.user_id }),
+    });
+
+    expect(deleteRes.status).toBe(200);
+
+    const afterDelete = await fetch(new URL('/public/v1/channels?slug=customstreamer', a.http.url));
+
+    expect(afterDelete.status).toBe(404);
   });
 });

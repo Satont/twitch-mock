@@ -1,8 +1,20 @@
-import { Core, broad, buildEvent, eventCatalog, id, now, user } from './core';
+import {
+  Core,
+  broad,
+  buildEvent,
+  createTwitchUser,
+  deleteTwitchUser,
+  eventCatalog,
+  id,
+  now,
+  user,
+} from './core';
 import type { Document } from './storage';
 import { chatMessage, chatUser, replyFor } from './chat';
 import {
   buildKickEvent,
+  createKickUser,
+  deleteKickUser,
   deliverKickEvent,
   ensureKickKeyPair,
   kickEventCatalog,
@@ -49,12 +61,33 @@ const fieldTypes: Record<string, Record<string, 'string' | 'boolean' | 'integer'
     redemption_id: 'string',
     status: 'string',
   },
+  '/admin/users': {
+    id: 'string',
+    login: 'string',
+    display_name: 'string',
+    description: 'string',
+    broadcaster_type: 'string',
+    profile_image_url: 'string',
+  },
+  '/admin/users/delete': {
+    id: 'string',
+  },
   '/admin/kick/config': {
     webhook_url: 'string',
     enabled: 'boolean',
   },
   '/admin/kick/subscriptions/delete': {
     id: 'string',
+  },
+  '/admin/kick/users': {
+    user_id: 'integer',
+    slug: 'string',
+    name: 'string',
+    email: 'string',
+    profile_picture: 'string',
+  },
+  '/admin/kick/users/delete': {
+    user_id: 'integer',
   },
 };
 
@@ -179,6 +212,69 @@ export async function admin(core: Core, req: Request): Promise<Response> {
     const { publicKey } = rotateKickKeyPair(core);
 
     return json({ public_key: publicKey });
+  }
+
+  if (path === '/admin/users') {
+    if (method === 'GET') {
+      return json({
+        total: core.data.users.length,
+        data: core.data.users,
+      });
+    }
+
+    if (method === 'POST') {
+      const result = createTwitchUser(core, {
+        id: body.id,
+        login: body.login,
+        display_name: body.display_name,
+        description: body.description,
+        broadcaster_type: body.broadcaster_type,
+        profile_image_url: body.profile_image_url,
+      });
+
+      if ('error' in result) return err(result.error, result.status);
+
+      return json({ data: result.user });
+    }
+  }
+
+  if (path === '/admin/users/delete' && method === 'POST') {
+    const result = deleteTwitchUser(core, body.id ?? '');
+
+    if ('error' in result) return err(result.error, result.status);
+
+    return json({ deleted: true, data: result.user });
+  }
+
+  if (path === '/admin/kick/users') {
+    if (method === 'GET') {
+      return json({
+        total: core.data.kick.users.length,
+        data: core.data.kick.users,
+      });
+    }
+
+    if (method === 'POST') {
+      const result = createKickUser(core, {
+        user_id: body.user_id,
+        slug: body.slug,
+        name: body.name,
+        email: body.email,
+        profile_picture: body.profile_picture,
+      });
+
+      if ('error' in result) return err(result.error, result.status);
+
+      return json({ data: result.user });
+    }
+  }
+
+  if (path === '/admin/kick/users/delete' && method === 'POST') {
+    const result = deleteKickUser(core, body.user_id);
+
+    if ('error' in result) return err(result.error, result.status);
+
+    return json({ deleted: true, data: result.user });
   }
 
   if (path === '/admin/kick/subscriptions' && method === 'GET') {

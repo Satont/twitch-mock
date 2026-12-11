@@ -298,6 +298,12 @@ describe('Kick EventSub', () => {
       events: [{ name: 'moderation.banned', version: 1 }],
     });
 
+    await post(first.admin.url, '/admin/kick/users', {
+      user_id: 55555,
+      slug: 'persistedstreamer',
+      name: 'PersistedStreamer',
+    });
+
     first.stop();
     app = undefined;
 
@@ -316,6 +322,16 @@ describe('Kick EventSub', () => {
 
     expect(subs.data).toHaveLength(1);
     expect(subs.data[0].event).toBe('moderation.banned');
+
+    const persistedChannel = await fetch(
+      new URL('/public/v1/channels?slug=persistedstreamer', second.http.url),
+    );
+
+    expect(persistedChannel.status).toBe(200);
+    expect((await persistedChannel.json()).data[0]).toMatchObject({
+      broadcaster_user_id: 55555,
+      slug: 'persistedstreamer',
+    });
   });
 
   test('catalog exposes all 10 Kick EventSub event types', async () => {

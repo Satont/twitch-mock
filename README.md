@@ -83,7 +83,7 @@ BOT_ACCESS_TOKEN=mock-bot-token
 BOT_REFRESH_TOKEN=mock-bot-refresh-token
 ```
 
-Use container service names instead of `localhost` when connecting from a different container. The seeded broadcaster is `12345` / `mockstreamer`; the bot is `67890` / `mockbot`.
+Use container service names instead of `localhost` when connecting from a different container. Seeded Twitch users are `12345` (`mockstreamer`), `67890` (`mockbot`), and `99999` (`viewer`); `GET /helix/users` returns `200` with `{ data: [] }` for unknown logins/IDs, and custom users can be managed in `/admin#users` (or via `POST /admin/users` and `POST /admin/users/delete`).
 
 ### Kick API & EventSub (Webhooks)
 
@@ -91,8 +91,8 @@ Kick OAuth, REST API, and EventSub endpoints are served on the same HTTP API por
 
 - `GET /oauth/authorize`, `POST /oauth/token`, `POST /oauth/revoke` — Kick OAuth 2.1 token flow (`client_credentials`, `authorization_code`, `refresh_token`).
 - `POST /public/v1/token/introspect` — validates the bearer token.
-- `GET /public/v1/channels`, `PATCH /public/v1/channels` — looks up channels by `slug` or `broadcaster_user_id` and updates title/category.
-- `GET /public/v1/users`, `GET /public/v1/livestreams` — returns users and currently live streams.
+- `GET /public/v1/channels`, `PATCH /public/v1/channels` — looks up channels by `slug` or `broadcaster_user_id` (returns `404` when no matching user exists) and updates title/category.
+- `GET /public/v1/users`, `GET /public/v1/livestreams` — returns users (`404` for unknown IDs) and currently live streams. Seeded users are `mockstreamer` (`12345`), `mockbot` (`67890`), and `viewer` (`99999`); custom users can be created and deleted in `/admin#users` or via `POST /admin/kick/users` and `POST /admin/kick/users/delete`.
 - `GET /public/v1/public-key` — returns the RSA-2048 PEM public key (`{ data: { public_key }, message: "OK" }`) used to verify `Kick-Event-Signature`.
 - `GET /public/v1/events/subscriptions` — lists active webhook subscriptions (optional `?broadcaster_user_id=<id>`).
 - `POST /public/v1/events/subscriptions` — subscribes to one or more Kick events (`method: "webhook"`).

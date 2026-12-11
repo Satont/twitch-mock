@@ -1,7 +1,7 @@
 import { generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import kickCatalog from '../data/kick-payloads.json';
 import { Core, clone, id, merge, now } from './core';
-import type { Document } from './storage';
+import type { Document, KickUser } from './storage';
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 const kickError = (status: number, message: string) => json({ data: {}, message }, status);
@@ -9,74 +9,112 @@ const noContent = () => new Response(null, { status: 204 });
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 const DEFAULT_APP_ID = '01J9K2M4N6P8Q0R2S4T6V8W0Y2';
-const DEFAULT_BROADCASTER_USER_ID = 12345;
+export const DEFAULT_BROADCASTER_USER_ID = 12345;
 const MAX_DELIVERIES = 50;
 const KICK_SCOPES = 'user:read channel:read channel:write chat:write events:subscribe';
+const SLUG_PATTERN = /^[a-z0-9_-]+$/;
 
-const KNOWN_KICK_USERS = [
-  {
-    user_id: 12345,
-    slug: 'mockstreamer',
-    name: 'MockStreamer',
-    email: 'mockstreamer@example.com',
-    profile_picture: 'https://example.com/mockstreamer.jpg',
-  },
-  {
-    user_id: 67890,
-    slug: 'mockbot',
-    name: 'MockBot',
-    email: 'mockbot@example.com',
-    profile_picture: 'https://example.com/mockbot.jpg',
-  },
-  {
-    user_id: 99999,
-    slug: 'viewer',
-    name: 'Viewer',
-    email: 'viewer@example.com',
-    profile_picture: 'https://example.com/viewer.jpg',
-  },
-] as const;
+export function normalizeKickSlug(rawSlug: string): string {
+  return rawSlug.trim().replace(/^@/, '').toLowerCase();
+}
 
-function slugToUserId(slug: string): number {
-  let hash = 2166136261;
+export function findKickUserBySlug(core: Core, rawSlug: string): KickUser | undefined {
+  const slug = normalizeKickSlug(rawSlug);
 
-  for (let index = 0; index < slug.length; index++) {
-    hash ^= slug.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
+  if (!slug) return undefined;
+
+  return core.data.kick.users.find((entry) => entry.slug === slug);
+}
+
+export function findKickUserById(core: Core, userId: number): KickUser | undefined {
+  return core.data.kick.users.find((entry) => entry.user_id === userId);
+}
+
+function nextKickUserId(core: Core): number {
+  let maxId = 99999;
+
+  for (const user of core.data.kick.users) {
+    if (user.user_id > maxId) maxId = user.user_id;
   }
 
-  return 100000 + ((hash >>> 0) % 900000000);
+  return maxId + 1;
 }
 
-function kickUserBySlug(rawSlug: string) {
-  const slug = rawSlug.trim().replace(/^@/, '').toLowerCase();
-  const known = KNOWN_KICK_USERS.find((entry) => entry.slug === slug);
+export function createKickUser(
+  core: Core,
+  input: {
+    user_id?: number;
+    slug?: string;
+    name?: string;
+    email?: string;
+    profile_picture?: string;
+  },
+): { user: KickUser } | { error: string; status: number } {
+  const slug = normalizeKickSlug(input.slug ?? '');
 
-  if (known) return { ...known };
+  if (!slug || !SLUG_PATTERN.test(slug)) {
+    return {
+      error: 'slug is required and may contain only letters, numbers, underscores, and hyphens',
+      status: 400,
+    };
+  }
 
-  return {
-    user_id: slugToUserId(slug),
-    slug,
-    name: slug,
-    email: `${slug}@example.com`,
-    profile_picture: `https://example.com/${encodeURIComponent(slug)}.jpg`,
-  };
-}
+  if (input.user_id !== undefined && (!Number.isInteger(input.user_id) || input.user_id <= 0)) {
+    return { error: 'user_id must be a positive integer', status: 400 };
+  }
 
-function kickUserById(userId: number) {
-  const known = KNOWN_KICK_USERS.find((entry) => entry.user_id === userId);
+  if (core.data.kick.users.some((entry) => entry.slug === slug)) {
+    return { error: `user with slug "${slug}" already exists`, status: 409 };
+  }
 
-  if (known) return { ...known };
+  const userId = input.user_id ?? nextKickUserId(core);
 
-  const slug = `user_${userId}`;
+  if (core.data.kick.users.some((entry) => entry.user_id === userId)) {
+    return { error: `user with user_id ${userId} already exists`, status: 409 };
+  }
 
-  return {
+  const name = input.name?.trim() || slug;
+  const email = input.email?.trim() || `${slug}@example.com`;
+
+  const profilePicture =
+    input.profile_picture?.trim() || `https://example.com/${encodeURIComponent(slug)}.jpg`;
+
+  const created: KickUser = {
     user_id: userId,
     slug,
-    name: slug,
-    email: `${slug}@example.com`,
-    profile_picture: `https://example.com/${slug}.jpg`,
+    name,
+    email,
+    profile_picture: profilePicture,
   };
+
+  core.data.kick.users.push(created);
+  core.save();
+
+  return { user: created };
+}
+
+export function deleteKickUser(
+  core: Core,
+  userId: number,
+): { user: KickUser } | { error: string; status: number } {
+  if (!Number.isInteger(userId) || userId <= 0) {
+    return { error: 'user_id must be a positive integer', status: 400 };
+  }
+
+  if (userId === DEFAULT_BROADCASTER_USER_ID) {
+    return { error: 'cannot delete default broadcaster', status: 400 };
+  }
+
+  const existing = findKickUserById(core, userId);
+
+  if (!existing) {
+    return { error: 'user not found', status: 404 };
+  }
+
+  core.data.kick.users = core.data.kick.users.filter((entry) => entry.user_id !== userId);
+  core.save();
+
+  return { user: existing };
 }
 
 function kickChannelDocument(core: Core, userId: number, slug: string): Document {
@@ -365,7 +403,10 @@ export async function kickApi(core: Core, req: Request): Promise<Response> {
       const seen = new Set<number>();
 
       if (!rawSlugs.length && !rawIds.length) {
-        const def = kickUserById(DEFAULT_BROADCASTER_USER_ID);
+        const def = findKickUserById(core, DEFAULT_BROADCASTER_USER_ID) ?? core.data.kick.users[0];
+
+        if (!def) return kickError(404, 'Channel not found');
+
         channels.push(kickChannelDocument(core, def.user_id, def.slug));
       } else {
         for (const rawId of rawIds) {
@@ -375,20 +416,26 @@ export async function kickApi(core: Core, req: Request): Promise<Response> {
             return kickError(400, 'invalid broadcaster_user_id');
 
           if (seen.has(parsedId)) continue;
+          const resolved = findKickUserById(core, parsedId);
+
+          if (!resolved) continue;
           seen.add(parsedId);
-          const resolved = kickUserById(parsedId);
           channels.push(kickChannelDocument(core, resolved.user_id, resolved.slug));
         }
 
         for (const rawSlug of rawSlugs) {
-          const resolved = kickUserBySlug(rawSlug);
+          const slug = normalizeKickSlug(rawSlug);
 
-          if (!resolved.slug) return kickError(400, 'invalid slug');
+          if (!slug) return kickError(400, 'invalid slug');
 
-          if (seen.has(resolved.user_id)) continue;
+          const resolved = findKickUserBySlug(core, slug);
+
+          if (!resolved || seen.has(resolved.user_id)) continue;
           seen.add(resolved.user_id);
           channels.push(kickChannelDocument(core, resolved.user_id, resolved.slug));
         }
+
+        if (!channels.length) return kickError(404, 'Channel not found');
       }
 
       return json({ data: channels, message: 'OK' });
@@ -430,7 +477,10 @@ export async function kickApi(core: Core, req: Request): Promise<Response> {
     const seen = new Set<number>();
 
     if (!rawIds.length) {
-      const def = kickUserById(DEFAULT_BROADCASTER_USER_ID);
+      const def = findKickUserById(core, DEFAULT_BROADCASTER_USER_ID) ?? core.data.kick.users[0];
+
+      if (!def) return kickError(404, 'User not found');
+
       users.push({
         email: def.email,
         name: def.name,
@@ -444,8 +494,10 @@ export async function kickApi(core: Core, req: Request): Promise<Response> {
         if (!Number.isInteger(parsedId) || parsedId <= 0) return kickError(400, 'invalid user id');
 
         if (seen.has(parsedId)) continue;
+        const resolved = findKickUserById(core, parsedId);
+
+        if (!resolved) continue;
         seen.add(parsedId);
-        const resolved = kickUserById(parsedId);
         users.push({
           email: resolved.email,
           name: resolved.name,
@@ -453,6 +505,8 @@ export async function kickApi(core: Core, req: Request): Promise<Response> {
           user_id: resolved.user_id,
         });
       }
+
+      if (!users.length) return kickError(404, 'User not found');
     }
 
     return json({ data: users, message: 'OK' });
