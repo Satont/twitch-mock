@@ -89,11 +89,7 @@ export function Rewards() {
       )}
       <Notice value={notice.notice} />
       <div className="reward-grid">
-        <Panel
-          title={editing ? 'Edit reward' : 'Create reward'}
-          description="Channel Points rewards are shared with Helix"
-          className="reward-form-panel"
-        >
+        <Panel title={editing ? 'Edit reward' : 'Create reward'} className="reward-form-panel">
           <Form className="form-stack" onSubmit={save}>
             <div id="reward-form" />
             <Field label="Title">
@@ -170,11 +166,7 @@ export function Rewards() {
           </Form>
         </Panel>
         <div className="stack">
-          <Panel
-            title="Rewards"
-            description="Create, update, and redeem rewards"
-            action={<span className="count">{rewards.length} total</span>}
-          >
+          <Panel title="Rewards" action={<span className="count">{rewards.length} total</span>}>
             {loading ? (
               <div className="empty small">Loading rewards…</div>
             ) : rewards.length === 0 ? (
@@ -231,7 +223,7 @@ export function Rewards() {
               </div>
             )}
           </Panel>
-          <Panel title="Simulate redemption" description="Redeem a reward as a mock viewer">
+          <Panel title="Simulate redemption">
             <Form
               className="form-stack"
               onSubmit={() =>
@@ -275,11 +267,7 @@ export function Rewards() {
           </Panel>
         </div>
       </div>
-      <Panel
-        title="Redemptions"
-        description="Review and resolve redemption requests"
-        action={<span className="count">{redemptions.length} total</span>}
-      >
+      <Panel title="Redemptions" action={<span className="count">{redemptions.length} total</span>}>
         {redemptions.length === 0 ? (
           <div className="empty small">No redemptions yet</div>
         ) : (

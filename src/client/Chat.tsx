@@ -191,7 +191,6 @@ export function Chat() {
     <div className="chat-layout">
       <Panel
         title="Activity feed"
-        description="Messages and EventSub events appear here in real time"
         className="chat-panel"
         action={
           <span className={`connection ${connection === 'Connected' ? 'connected' : ''}`}>
@@ -403,7 +402,7 @@ export function Chat() {
         </Form>
       </Panel>
       <div className="stack">
-        <Panel title="Send as" description="Choose an identity for outgoing messages">
+        <Panel title="Send as">
           <div className="form-stack">
             <Field label="Preset">
               <select value={preset} onChange={(e) => choosePreset(e.target.value)}>
@@ -463,7 +462,7 @@ export function Chat() {
             )}
           </div>
         </Panel>
-        <Panel title="Chat actions" description="Moderate or clear the local feed">
+        <Panel title="Chat actions">
           <div className="action-list">
             <Button secondary onClick={() => void action('/admin/chat/clear', {}, 'Chat cleared')}>
               Clear chat

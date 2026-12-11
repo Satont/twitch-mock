@@ -1,4 +1,4 @@
-import { useState, type ReactNode, type FormEvent } from 'react';
+import { useMemo, useState, type ReactNode, type FormEvent, type KeyboardEvent } from 'react';
 
 export type Json = Record<string, any>;
 
@@ -142,6 +142,144 @@ export function Form({
     >
       {children}
     </form>
+  );
+}
+
+export type JsonCheck = { ok: true; value: Json } | { ok: false; error: string };
+
+export function parseJsonObject(text: string): JsonCheck {
+  try {
+    const value = JSON.parse(text);
+
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      return { ok: false, error: 'Body must be a JSON object' };
+
+    return { ok: true, value };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+
+    return { ok: false, error: message.replace(/^JSON(\.parse)?:?\s*(Parse error:\s*)?/i, '') };
+  }
+}
+
+export function JsonEditor({
+  value,
+  onChange,
+  original,
+  onSubmit,
+  label = 'JSON body',
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  original?: string;
+  onSubmit?: () => void;
+  label?: string;
+}) {
+  const check = useMemo(() => parseJsonObject(value), [value]);
+  const lineCount = value.split('\n').length;
+  const modified = original !== undefined && value !== original;
+
+  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+      event.preventDefault();
+      onSubmit?.();
+
+      return;
+    }
+
+    if (event.key === 'Escape') {
+      event.currentTarget.blur();
+
+      return;
+    }
+
+    if (event.key === 'Tab' && !event.shiftKey) {
+      event.preventDefault();
+      const target = event.currentTarget;
+      const { selectionStart, selectionEnd } = target;
+      onChange(`${value.slice(0, selectionStart)}  ${value.slice(selectionEnd)}`);
+      requestAnimationFrame(() => target.setSelectionRange(selectionStart + 2, selectionStart + 2));
+    }
+  }
+
+  return (
+    <div className={`json-editor ${check.ok ? '' : 'invalid'}`}>
+      <div className="json-toolbar">
+        <span className="json-label">
+          {label}
+          {modified && <span className="json-modified">edited</span>}
+        </span>
+        <span className="row compact">
+          <button
+            type="button"
+            className="text-button"
+            disabled={!check.ok}
+            onClick={() => check.ok && onChange(JSON.stringify(check.value, null, 2))}
+          >
+            Format
+          </button>
+          {original !== undefined && (
+            <button
+              type="button"
+              className="text-button"
+              disabled={!modified}
+              onClick={() => onChange(original)}
+            >
+              Reset
+            </button>
+          )}
+        </span>
+      </div>
+      <textarea
+        aria-label={label}
+        aria-invalid={!check.ok}
+        className="code-editor"
+        spellCheck={false}
+        autoCapitalize="off"
+        autoComplete="off"
+        rows={Math.min(Math.max(lineCount + 1, 8), 26)}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onKeyDown={onKeyDown}
+      />
+      <div className="json-status" role={check.ok ? undefined : 'alert'}>
+        {check.ok ? (
+          <span className="ok">Valid JSON · {lineCount} lines</span>
+        ) : (
+          <span className="bad">{check.error}</span>
+        )}
+        {onSubmit && <span className="kbd-hint">Ctrl + Enter to send</span>}
+      </div>
+    </div>
+  );
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: { value: T; label: ReactNode }[];
+  onChange: (value: T) => void;
+  label: string;
+}) {
+  return (
+    <div className="segmented" role="tablist" aria-label={label}>
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          role="tab"
+          aria-selected={value === option.value}
+          className={value === option.value ? 'active' : ''}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
   );
 }
 

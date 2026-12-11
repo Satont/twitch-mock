@@ -1,259 +1,189 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Field, Form, Notice, Panel, request, useNotice, type Json } from './shared';
+import { Button, Form, Notice, Segmented, request, useNotice, type Json } from './shared';
 
-const PROTECTED_TWITCH_IDS = new Set(['12345', '67890']);
+type Platform = 'twitch' | 'kick';
+
+type Row = { key: string; name: string; login: string; meta: string; tag?: string };
+
+const blank = { login: '', name: '', id: '', type: '' };
+
+const DEFAULT_TAGS: Record<string, string> = { '12345': 'broadcaster', '67890': 'bot' };
 
 export function Users() {
+  const [platform, setPlatform] = useState<Platform>('twitch');
   const [twitchUsers, setTwitchUsers] = useState<Json[]>([]);
   const [kickUsers, setKickUsers] = useState<Json[]>([]);
-
-  const [twitchLogin, setTwitchLogin] = useState('');
-  const [twitchDisplayName, setTwitchDisplayName] = useState('');
-  const [twitchId, setTwitchId] = useState('');
-  const [twitchBroadcasterType, setTwitchBroadcasterType] = useState('');
-
-  const [kickSlug, setKickSlug] = useState('');
-  const [kickName, setKickName] = useState('');
-  const [kickUserId, setKickUserId] = useState('');
-
-  const twitchNotice = useNotice();
-  const kickNotice = useNotice();
-  const { setNotice: setTwitchNotice } = twitchNotice;
+  const [draft, setDraft] = useState(blank);
+  const notice = useNotice();
+  const { setNotice } = notice;
 
   const refresh = useCallback(async () => {
-    const [twitchData, kickData] = await Promise.all([
+    const [twitch, kick] = await Promise.all([
       request('/admin/users'),
       request('/admin/kick/users'),
     ]);
 
-    setTwitchUsers(twitchData.data ?? []);
-    setKickUsers(kickData.data ?? []);
+    setTwitchUsers(twitch.data ?? []);
+    setKickUsers(kick.data ?? []);
   }, []);
 
   useEffect(() => {
-    let active = true;
-    Promise.all([request('/admin/users'), request('/admin/kick/users')])
-      .then(([twitchData, kickData]) => {
-        if (!active) return;
-        setTwitchUsers(twitchData.data ?? []);
-        setKickUsers(kickData.data ?? []);
-      })
-      .catch((error) => {
-        if (active) setTwitchNotice({ text: error.message, error: true });
-      });
+    // Initial loading fetches remote state; updates happen after the request resolves.
+    // oxlint-disable-next-line react/set-state-in-effect
+    refresh().catch((error) => setNotice({ text: error.message, error: true }));
+  }, [refresh, setNotice]);
 
-    return () => {
-      active = false;
-    };
-  }, [setTwitchNotice]);
+  const isTwitch = platform === 'twitch';
 
-  async function addTwitchUser() {
-    await twitchNotice.run(async () => {
-      const payload: Json = {
-        login: twitchLogin,
-      };
+  const rows: Row[] = isTwitch
+    ? twitchUsers.map((u) => ({
+        key: String(u.id),
+        name: u.display_name,
+        login: u.login,
+        meta: [`id ${u.id}`, u.broadcaster_type].filter(Boolean).join(' · '),
+        tag: DEFAULT_TAGS[u.id],
+      }))
+    : kickUsers.map((u) => ({
+        key: String(u.user_id),
+        name: u.name,
+        login: u.slug,
+        meta: `id ${u.user_id}`,
+        tag: u.user_id === 12345 ? 'broadcaster' : undefined,
+      }));
 
-      if (twitchDisplayName.trim()) payload.display_name = twitchDisplayName.trim();
-
-      if (twitchId.trim()) payload.id = twitchId.trim();
-
-      if (twitchBroadcasterType) payload.broadcaster_type = twitchBroadcasterType;
-
-      await request('/admin/users', payload);
-      setTwitchLogin('');
-      setTwitchDisplayName('');
-      setTwitchId('');
-      setTwitchBroadcasterType('');
-      await refresh();
-    }, 'Twitch user created');
+  function switchPlatform(next: Platform) {
+    setPlatform(next);
+    setDraft(blank);
+    setNotice(null);
   }
 
-  async function removeTwitchUser(id: string) {
-    await twitchNotice.run(async () => {
-      await request('/admin/users/delete', { id });
-      await refresh();
-    }, 'Twitch user removed');
-  }
+  async function add() {
+    await notice.run(async () => {
+      const login = draft.login.trim();
+      const name = draft.name.trim();
+      const id = draft.id.trim();
 
-  async function addKickUser() {
-    await kickNotice.run(async () => {
-      const payload: Json = {
-        slug: kickSlug,
-      };
+      if (id && !/^[1-9]\d*$/.test(id)) throw new Error('ID must be a positive integer');
 
-      if (kickName.trim()) payload.name = kickName.trim();
-
-      if (kickUserId.trim()) {
-        const parsedId = Number(kickUserId.trim());
-
-        if (!Number.isInteger(parsedId) || parsedId <= 0) {
-          throw new Error('User ID must be a positive integer');
-        }
-
-        payload.user_id = parsedId;
+      if (isTwitch) {
+        await request('/admin/users', {
+          login,
+          ...(name && { display_name: name }),
+          ...(id && { id }),
+          ...(draft.type && { broadcaster_type: draft.type }),
+        });
+      } else {
+        await request('/admin/kick/users', {
+          slug: login,
+          ...(name && { name }),
+          ...(id && { user_id: Number(id) }),
+        });
       }
 
-      await request('/admin/kick/users', payload);
-      setKickSlug('');
-      setKickName('');
-      setKickUserId('');
+      setDraft(blank);
       await refresh();
-    }, 'Kick user created');
+    }, `Added ${draft.login.trim()}`);
   }
 
-  async function removeKickUser(userId: number) {
-    await kickNotice.run(async () => {
-      await request('/admin/kick/users/delete', { user_id: userId });
+  async function remove(row: Row) {
+    await notice.run(async () => {
+      if (isTwitch) await request('/admin/users/delete', { id: row.key });
+      else await request('/admin/kick/users/delete', { user_id: Number(row.key) });
       await refresh();
-    }, 'Kick user removed');
+    }, `Removed ${row.login}`);
   }
 
   return (
-    <div className="stack">
-      <Panel
-        title="Twitch users"
-        description="Resolved by GET /helix/users — unknown logins or IDs return 200 with an empty data array"
-        action={<span className="count">{twitchUsers.length}</span>}
-      >
-        <div className="content-grid">
-          <Form className="form-stack" onSubmit={addTwitchUser}>
-            <Field label="Login" hint="Lowercase username (letters, numbers, underscores)">
-              <input
-                type="text"
-                value={twitchLogin}
-                onChange={(e) => setTwitchLogin(e.target.value)}
-                placeholder="custom_user"
-                required
-              />
-            </Field>
-            <Field label="Display name" hint="Optional; defaults to login">
-              <input
-                type="text"
-                value={twitchDisplayName}
-                onChange={(e) => setTwitchDisplayName(e.target.value)}
-                placeholder="Custom_User"
-              />
-            </Field>
-            <Field label="User ID" hint="Optional positive integer; auto-assigned if blank">
-              <input
-                type="text"
-                inputMode="numeric"
-                value={twitchId}
-                onChange={(e) => setTwitchId(e.target.value)}
-                placeholder="Auto"
-              />
-            </Field>
-            <Field label="Broadcaster type">
-              <select
-                value={twitchBroadcasterType}
-                onChange={(e) => setTwitchBroadcasterType(e.target.value)}
-              >
-                <option value="">None</option>
-                <option value="affiliate">Affiliate</option>
-                <option value="partner">Partner</option>
-              </select>
-            </Field>
-            <div className="row">
-              <Button type="submit">Add Twitch user</Button>
-            </div>
-            <Notice value={twitchNotice.notice} />
-          </Form>
-          <div className="form-stack">
-            {twitchUsers.map((item) => (
-              <div key={item.id} className="row" style={{ justifyContent: 'space-between' }}>
-                <div>
-                  <strong>{item.display_name}</strong>{' '}
-                  <span className="version">@{item.login}</span>
-                  <div className="hint">
-                    id {item.id}
-                    {item.broadcaster_type ? ` · ${item.broadcaster_type}` : ''}
-                    {item.id === '12345'
-                      ? ' · default broadcaster'
-                      : item.id === '67890'
-                        ? ' · default bot'
-                        : ''}
-                  </div>
-                </div>
-                {!PROTECTED_TWITCH_IDS.has(item.id) && (
-                  <Button
-                    secondary
-                    danger
-                    type="button"
-                    onClick={() => void removeTwitchUser(item.id)}
-                  >
-                    Delete
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </Panel>
+    <div className="stack users">
+      <Segmented
+        label="Platform"
+        value={platform}
+        onChange={switchPlatform}
+        options={[
+          { value: 'twitch', label: `Twitch · ${twitchUsers.length}` },
+          { value: 'kick', label: `Kick · ${kickUsers.length}` },
+        ]}
+      />
 
-      <Panel
-        title="Kick users & channels"
-        description="Resolved by GET /public/v1/users and GET /public/v1/channels — unknown slugs or IDs return 404"
-        action={<span className="count">{kickUsers.length}</span>}
-      >
-        <div className="content-grid">
-          <Form className="form-stack" onSubmit={addKickUser}>
-            <Field label="Slug" hint="Channel slug / username (letters, numbers, _, -)">
-              <input
-                type="text"
-                value={kickSlug}
-                onChange={(e) => setKickSlug(e.target.value)}
-                placeholder="customstreamer"
-                required
-              />
-            </Field>
-            <Field label="Display name" hint="Optional; defaults to slug">
-              <input
-                type="text"
-                value={kickName}
-                onChange={(e) => setKickName(e.target.value)}
-                placeholder="CustomStreamer"
-              />
-            </Field>
-            <Field label="User ID" hint="Optional positive integer; auto-assigned if blank">
-              <input
-                type="number"
-                min={1}
-                step={1}
-                value={kickUserId}
-                onChange={(e) => setKickUserId(e.target.value)}
-                placeholder="Auto"
-              />
-            </Field>
-            <div className="row">
-              <Button type="submit">Add Kick user</Button>
-            </div>
-            <Notice value={kickNotice.notice} />
-          </Form>
-          <div className="form-stack">
-            {kickUsers.map((item) => (
-              <div key={item.user_id} className="row" style={{ justifyContent: 'space-between' }}>
-                <div>
-                  <strong>{item.name}</strong> <span className="version">@{item.slug}</span>
-                  <div className="hint">
-                    id {item.user_id}
-                    {item.user_id === 12345 ? ' · default broadcaster' : ''}
-                  </div>
-                </div>
-                {item.user_id !== 12345 && (
-                  <Button
-                    secondary
-                    danger
-                    type="button"
-                    onClick={() => void removeKickUser(item.user_id)}
-                  >
-                    Delete
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
+      <Form className="add-user" onSubmit={add}>
+        <div className={`add-user-fields ${isTwitch ? 'with-type' : ''}`}>
+          <input
+            className="input"
+            aria-label={isTwitch ? 'Login' : 'Slug'}
+            value={draft.login}
+            onChange={(e) => setDraft({ ...draft, login: e.target.value })}
+            placeholder={isTwitch ? 'login' : 'slug'}
+            pattern={isTwitch ? '\\s*@?[A-Za-z0-9_]+\\s*' : '\\s*@?[A-Za-z0-9_\\-]+\\s*'}
+            title={isTwitch ? 'Letters, numbers and underscores' : 'Letters, numbers, _ and -'}
+            autoComplete="off"
+            required
+          />
+          <input
+            className="input"
+            aria-label="Display name"
+            value={draft.name}
+            onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+            placeholder="Display name"
+            autoComplete="off"
+          />
+          <input
+            className="input"
+            aria-label="ID"
+            inputMode="numeric"
+            value={draft.id}
+            onChange={(e) => setDraft({ ...draft, id: e.target.value })}
+            placeholder="ID (auto)"
+            autoComplete="off"
+          />
+          {isTwitch && (
+            <select
+              className="input"
+              aria-label="Broadcaster type"
+              value={draft.type}
+              onChange={(e) => setDraft({ ...draft, type: e.target.value })}
+            >
+              <option value="">Regular</option>
+              <option value="affiliate">Affiliate</option>
+              <option value="partner">Partner</option>
+            </select>
+          )}
+          <Button type="submit" disabled={!draft.login.trim()}>
+            Add
+          </Button>
         </div>
-      </Panel>
+        <p className="hint">
+          Only {isTwitch ? 'login' : 'slug'} is required. Name defaults to it, ID is auto-assigned
+        </p>
+      </Form>
+
+      <Notice value={notice.notice} />
+
+      <ul className="item-list bordered">
+        {rows.map((row) => (
+          <li key={row.key}>
+            <span className="chat-avatar" aria-hidden="true">
+              {(row.name || row.login || '?').slice(0, 1).toUpperCase()}
+            </span>
+            <div className="item-main">
+              <span>
+                <strong>{row.name}</strong> <span className="version">@{row.login}</span>
+                {row.tag && <span className="badge">{row.tag}</span>}
+              </span>
+              <small>{row.meta}</small>
+            </div>
+            {!row.tag && (
+              <button
+                type="button"
+                className="text-button destructive"
+                onClick={() => void remove(row)}
+                aria-label={`Remove ${row.login}`}
+              >
+                Remove
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
