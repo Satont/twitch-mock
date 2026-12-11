@@ -247,4 +247,60 @@ describe('TwitchMock integration', () => {
       (await (await fetch(new URL('/helix/eventsub/subscriptions', a.http.url))).json()).data,
     ).toEqual([]);
   });
+
+  test('Helix users returns seeded/custom users and empty data for unknown logins or IDs', async () => {
+    const a = launch();
+
+    const missingLogin = await fetch(new URL('/helix/users?login=nonexistent', a.http.url));
+    expect(missingLogin.status).toBe(200);
+    expect(await missingLogin.json()).toEqual({ data: [] });
+
+    const missingId = await fetch(new URL('/helix/users?id=777777', a.http.url));
+    expect(missingId.status).toBe(200);
+    expect(await missingId.json()).toEqual({ data: [] });
+
+    const mixed = await fetch(
+      new URL('/helix/users?login=mockstreamer&login=nonexistent', a.http.url),
+    );
+
+    expect(mixed.status).toBe(200);
+    const mixedBody = await mixed.json();
+    expect(mixedBody.data).toHaveLength(1);
+    expect(mixedBody.data[0]).toMatchObject({ id: '12345', login: 'mockstreamer' });
+
+    const createRes = await post(a.admin.url, '/admin/users', {
+      login: '@Custom_User',
+      display_name: 'Custom_User',
+      broadcaster_type: 'affiliate',
+    });
+
+    expect(createRes.status).toBe(200);
+    const created = (await createRes.json()).data;
+    expect(created).toMatchObject({
+      login: 'custom_user',
+      display_name: 'Custom_User',
+      broadcaster_type: 'affiliate',
+    });
+
+    const lookup = await fetch(new URL('/helix/users?login=custom_user', a.http.url));
+    expect(lookup.status).toBe(200);
+    expect((await lookup.json()).data[0]).toMatchObject({
+      id: created.id,
+      login: 'custom_user',
+      display_name: 'Custom_User',
+      broadcaster_type: 'affiliate',
+    });
+
+    expect((await post(a.admin.url, '/admin/users', { login: 'custom_user' })).status).toBe(409);
+    expect((await post(a.admin.url, '/admin/users', { login: 'bad login!' })).status).toBe(400);
+    expect((await post(a.admin.url, '/admin/users/delete', { id: '12345' })).status).toBe(400);
+    expect((await post(a.admin.url, '/admin/users/delete', { id: '67890' })).status).toBe(400);
+
+    const deleted = await post(a.admin.url, '/admin/users/delete', { id: created.id });
+    expect(deleted.status).toBe(200);
+
+    const afterDelete = await fetch(new URL('/helix/users?login=custom_user', a.http.url));
+    expect(afterDelete.status).toBe(200);
+    expect(await afterDelete.json()).toEqual({ data: [] });
+  });
 });

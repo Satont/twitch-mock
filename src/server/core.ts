@@ -1,4 +1,4 @@
-import { Storage, type Document } from './storage';
+import { Storage, type Document, type TwitchUser } from './storage';
 import catalog from '../data/payloads.json';
 
 export const broad = {
@@ -93,6 +93,127 @@ export function user(userId: string, login = '', name = '') {
   const l = login || userId.trim().toLowerCase();
 
   return { id: userId, login: l, name: name || l };
+}
+
+const TWITCH_LOGIN_PATTERN = /^[a-z0-9_]+$/;
+const TWITCH_ID_PATTERN = /^[1-9]\d*$/;
+const PROTECTED_TWITCH_IDS = new Set(['12345', '67890']);
+
+export function normalizeTwitchLogin(rawLogin: string): string {
+  return rawLogin.trim().replace(/^@/, '').toLowerCase();
+}
+
+export function findTwitchUserById(core: Core, userId: string): TwitchUser | undefined {
+  const trimmed = userId.trim();
+
+  if (!trimmed) return undefined;
+
+  return core.data.users.find((entry) => entry.id === trimmed);
+}
+
+export function findTwitchUserByLogin(core: Core, rawLogin: string): TwitchUser | undefined {
+  const login = normalizeTwitchLogin(rawLogin);
+
+  if (!login) return undefined;
+
+  return core.data.users.find((entry) => entry.login === login);
+}
+
+function nextTwitchUserId(core: Core): string {
+  let maxId = 99999;
+
+  for (const entry of core.data.users) {
+    const numeric = Number(entry.id);
+
+    if (Number.isInteger(numeric) && numeric > maxId) maxId = numeric;
+  }
+
+  return String(maxId + 1);
+}
+
+export function createTwitchUser(
+  core: Core,
+  input: {
+    id?: string;
+    login?: string;
+    display_name?: string;
+    description?: string;
+    broadcaster_type?: string;
+    profile_image_url?: string;
+  },
+): { user: TwitchUser } | { error: string; status: number } {
+  const login = normalizeTwitchLogin(input.login ?? '');
+
+  if (!login || !TWITCH_LOGIN_PATTERN.test(login)) {
+    return {
+      error: 'login is required and may contain only letters, numbers, and underscores',
+      status: 400,
+    };
+  }
+
+  const rawId = input.id?.trim();
+
+  if (rawId !== undefined && rawId !== '' && !TWITCH_ID_PATTERN.test(rawId)) {
+    return { error: 'id must be a positive numeric string', status: 400 };
+  }
+
+  const broadcasterType = (input.broadcaster_type ?? '').trim().toLowerCase();
+
+  if (!['', 'affiliate', 'partner'].includes(broadcasterType)) {
+    return { error: 'broadcaster_type must be empty, affiliate, or partner', status: 400 };
+  }
+
+  if (core.data.users.some((entry) => entry.login === login)) {
+    return { error: `user with login "${login}" already exists`, status: 409 };
+  }
+
+  const userId = rawId || nextTwitchUserId(core);
+
+  if (core.data.users.some((entry) => entry.id === userId)) {
+    return { error: `user with id "${userId}" already exists`, status: 409 };
+  }
+
+  const created: TwitchUser = {
+    id: userId,
+    login,
+    display_name: input.display_name?.trim() || login,
+    description: input.description?.trim() ?? '',
+    profile_image_url: input.profile_image_url?.trim() ?? '',
+    offline_image_url: '',
+    broadcaster_type: broadcasterType,
+    created_at: now(),
+  };
+
+  core.data.users.push(created);
+  core.save();
+
+  return { user: created };
+}
+
+export function deleteTwitchUser(
+  core: Core,
+  userId: string,
+): { user: TwitchUser } | { error: string; status: number } {
+  const trimmed = userId.trim();
+
+  if (!trimmed) {
+    return { error: 'id is required', status: 400 };
+  }
+
+  if (PROTECTED_TWITCH_IDS.has(trimmed)) {
+    return { error: 'cannot delete default broadcaster or bot user', status: 400 };
+  }
+
+  const existing = findTwitchUserById(core, trimmed);
+
+  if (!existing) {
+    return { error: 'user not found', status: 404 };
+  }
+
+  core.data.users = core.data.users.filter((entry) => entry.id !== trimmed);
+  core.save();
+
+  return { user: existing };
 }
 
 export function match(doc: Document, filters: Record<string, string>): boolean {

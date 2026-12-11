@@ -136,7 +136,7 @@ The frontmatter records the hierarchy: page headline, section title, panel title
 
 ## Layout
 
-The shell fills the viewport and grows with content. Desktop uses a sticky full-height sidebar (256px), a topbar (60px), and fluid content capped at 1536px including page padding (32px). Navigation rows are 36px high with 4px gaps and aligned icon/label columns. Sections use 24–32px separation; fields use 8px internal gaps and 16px group gaps. Fixed dimensions and spacing follow the 4px grid; 1px strokes and 2px optical control insets are intentional.
+The shell fills the viewport and grows with content. Desktop uses a sticky full-height sidebar (208px) holding navigation and stream status, no topbar or footer, and fluid content capped at 1280px. The page heading is a single line: title plus a short muted description. Navigation rows are 36px high with 4px gaps and aligned icon/label columns. Sections use 24–32px separation; fields use 8px internal gaps and 16px group gaps. Fixed dimensions and spacing follow the 4px grid; 1px strokes and 2px optical control insets are intentional.
 
 - At widths up to 1100px, page edges become 24px; overview and rewards stack, with overview supporting sections in two columns.
 - Up to 850px, the sidebar becomes a 76px rail with icons and short captions. EventSub, chat, and settings become one column; chat supporting sections use two columns. Event selection is capped at 320px height.
@@ -159,7 +159,9 @@ Controls, navigation rows, quiet badges, and reward swatches use small corners f
 - **Navigation:** neutral default/hover/active surfaces, 500 weight only on active links. Keep `aria-current`, accessible names, and all destinations through rail and bottom-bar layouts.
 - **Icons:** reuse the shared inline SVG set, normally 16px with 1.5 stroke, round caps/joins, and inherited text color. Navigation reserves a fixed 16px column with 8px label gaps. The 20px Twitch brand mark is the deliberate exception. No emoji or decorative title icons.
 - **Status and feedback:** small dots plus readable text, quiet role badges, success notices with `role="status"`, and errors with `role="alert"`. Empty states explain the missing content. Preserve visible loading/error feedback and the controls that recover from it.
-- **Event selection:** native radios inside clickable equal-height rows, neutral selected surfaces, and a focus outline on the containing row. Preserve versions as metadata and access to full selected-event details.
+- **Event selection:** the shared event console (`EventConsole.tsx`) pairs a compact monospace catalog with the JSON editor. Native radios inside clickable rows, neutral selected surfaces, focus outline on the row, version as metadata, and a dot on events with edited payloads.
+- **JSON editor:** `JsonEditor` in `shared.tsx` — toolbar with Format/Reset, live validation in the status bar, Tab indents, Ctrl/Cmd + Enter submits, Esc releases focus. Drafts are kept per event.
+- **Simple forms:** prefer one inline row of placeholder-labelled inputs (with `aria-label`) and a single hint line over stacked fields with per-field hints.
 - **Chat and rewards:** scrollable live feed, composer, reply context, advanced options, reward data swatches, and row actions remain functional at every width. Keep disclosure controls, wrapping identifiers, and local scrolling rather than hiding controls to fit.
 
 ## Do's and Don'ts

@@ -75,10 +75,7 @@ export function Controls({
   if (tab === 'settings')
     return (
       <div className="content-grid settings-grid">
-        <Panel
-          title="Broadcaster account"
-          description="Control access to Channel Points and affiliate features"
-        >
+        <Panel title="Broadcaster account">
           <Form
             className="form-stack"
             onSubmit={() =>
@@ -105,10 +102,7 @@ export function Controls({
             <Notice value={accountNotice.notice} />
           </Form>
         </Panel>
-        <Panel
-          title="Authorization failures"
-          description="Simulate broken OAuth credentials and missing permissions"
-        >
+        <Panel title="Authorization failures">
           <Form
             className="form-stack"
             onSubmit={() =>
@@ -167,7 +161,6 @@ export function Controls({
     <div className="overview-layout">
       <Panel
         title="Stream configuration"
-        description="Set the channel state returned to your application"
         action={
           <span className={`status-pill ${stream.online ? 'live' : ''}`}>
             <i />
@@ -237,7 +230,7 @@ export function Controls({
         </Form>
       </Panel>
       <div className="stack">
-        <Panel title="Followers" description="Set the total and followed user IDs">
+        <Panel title="Followers">
           <Form
             className="form-stack"
             onSubmit={() =>
@@ -275,7 +268,7 @@ export function Controls({
             <Notice value={followNotice.notice} />
           </Form>
         </Panel>
-        <Panel title="Moderators" description="Manage which users have moderator access">
+        <Panel title="Moderators">
           <Form
             className="form-stack"
             onSubmit={() =>
