@@ -4,6 +4,17 @@ import { dirname } from 'node:path';
 
 export type Document = Record<string, any>;
 
+export interface KickSnapshot {
+  webhookUrl: string;
+  enabled: boolean;
+  subscriptions: Document[];
+  deliveries: Document[];
+  keyPair: {
+    publicKey: string;
+    privateKey: string;
+  };
+}
+
 export interface Snapshot {
   stream: Document;
   follows: { total: number; followed_user_ids: string[] };
@@ -21,6 +32,7 @@ export interface Snapshot {
   conduits: Document[];
   shield: boolean;
   description: string;
+  kick: KickSnapshot;
 }
 
 export function initialSnapshot(): Snapshot {
@@ -47,6 +59,16 @@ export function initialSnapshot(): Snapshot {
     conduits: [],
     shield: false,
     description: '',
+    kick: {
+      webhookUrl: '',
+      enabled: true,
+      subscriptions: [],
+      deliveries: [],
+      keyPair: {
+        publicKey: '',
+        privateKey: '',
+      },
+    },
   };
 }
 
@@ -74,7 +96,21 @@ export class Storage {
         value: string;
       } | null;
 
-      this.data = row ? { ...initialSnapshot(), ...JSON.parse(row.value) } : initialSnapshot();
+      const initial = initialSnapshot();
+      const loaded = row ? JSON.parse(row.value) : {};
+
+      this.data = {
+        ...initial,
+        ...loaded,
+        kick: {
+          ...initial.kick,
+          ...loaded.kick,
+          keyPair: {
+            ...initial.kick.keyPair,
+            ...loaded.kick?.keyPair,
+          },
+        },
+      };
 
       // Live transports cannot survive a process restart.
       for (const conduit of this.data.conduits)

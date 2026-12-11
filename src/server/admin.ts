@@ -1,6 +1,14 @@
 import { Core, broad, buildEvent, eventCatalog, id, now, user } from './core';
 import type { Document } from './storage';
 import { chatMessage, chatUser, replyFor } from './chat';
+import {
+  buildKickEvent,
+  deliverKickEvent,
+  ensureKickKeyPair,
+  kickEventCatalog,
+  rotateKickKeyPair,
+  validateWebhookUrl,
+} from './kick';
 import operations from '../data/operations.json';
 
 const json = (data: unknown, status = 200) => Response.json(data, { status });
@@ -40,6 +48,13 @@ const fieldTypes: Record<string, Record<string, 'string' | 'boolean' | 'integer'
     reward_id: 'string',
     redemption_id: 'string',
     status: 'string',
+  },
+  '/admin/kick/config': {
+    webhook_url: 'string',
+    enabled: 'boolean',
+  },
+  '/admin/kick/subscriptions/delete': {
+    id: 'string',
   },
 };
 
@@ -97,7 +112,13 @@ export async function admin(core: Core, req: Request): Promise<Response> {
       const parsed = raw
         ? JSON.parse(raw)
         : path.startsWith('/admin/trigger/') ||
-            ['/admin/chat/clear', '/admin/chat/history/clear'].includes(path)
+            path.startsWith('/admin/kick/trigger/') ||
+            [
+              '/admin/chat/clear',
+              '/admin/chat/history/clear',
+              '/admin/kick/public-key/rotate',
+              '/admin/kick/deliveries/clear',
+            ].includes(path)
           ? {}
           : null;
 
@@ -124,6 +145,105 @@ export async function admin(core: Core, req: Request): Promise<Response> {
     const data = eventCatalog();
 
     return json({ total: data.length, data });
+  }
+
+  if (path === '/admin/kick/catalog/events' && method === 'GET') {
+    const data = kickEventCatalog();
+
+    return json({ total: data.length, data });
+  }
+
+  if (path === '/admin/kick/config') {
+    if (method === 'POST') {
+      if (body.webhook_url !== undefined) {
+        const error = validateWebhookUrl(body.webhook_url);
+
+        if (error) return err(error);
+        core.data.kick.webhookUrl = body.webhook_url.trim();
+      }
+
+      if (body.enabled !== undefined) core.data.kick.enabled = Boolean(body.enabled);
+      core.save();
+    }
+
+    const { publicKey } = ensureKickKeyPair(core);
+
+    return json({
+      webhook_url: core.data.kick.webhookUrl,
+      enabled: core.data.kick.enabled,
+      public_key: publicKey,
+    });
+  }
+
+  if (path === '/admin/kick/public-key/rotate' && method === 'POST') {
+    const { publicKey } = rotateKickKeyPair(core);
+
+    return json({ public_key: publicKey });
+  }
+
+  if (path === '/admin/kick/subscriptions' && method === 'GET') {
+    return json({
+      total: core.data.kick.subscriptions.length,
+      data: core.data.kick.subscriptions,
+    });
+  }
+
+  if (path === '/admin/kick/subscriptions/delete' && method === 'POST') {
+    const targetId = body.id?.trim();
+
+    if (!targetId) return err('id is required');
+    const existing = core.data.kick.subscriptions.find((sub) => sub.id === targetId);
+
+    if (!existing) return err('subscription not found', 404);
+    core.data.kick.subscriptions = core.data.kick.subscriptions.filter(
+      (sub) => sub.id !== targetId,
+    );
+    core.save();
+
+    return json({ deleted: true, data: existing });
+  }
+
+  if (path === '/admin/kick/deliveries' && method === 'GET') {
+    return json({
+      total: core.data.kick.deliveries.length,
+      data: core.data.kick.deliveries,
+    });
+  }
+
+  if (path === '/admin/kick/deliveries/clear' && method === 'POST') {
+    core.data.kick.deliveries = [];
+    core.save();
+
+    return json({ status: 'ok' });
+  }
+
+  if (path.startsWith('/admin/kick/trigger/') && method === 'POST') {
+    const type = decodeURIComponent(path.slice('/admin/kick/trigger/'.length));
+    const versionParam = url.searchParams.get('version');
+    const requestedVersion = versionParam ? Number(versionParam) : undefined;
+
+    if (
+      requestedVersion !== undefined &&
+      (!Number.isInteger(requestedVersion) || requestedVersion <= 0)
+    )
+      return err('invalid version');
+
+    const webhookOverride = url.searchParams.get('webhook_url') ?? undefined;
+
+    if (webhookOverride !== undefined) {
+      const error = validateWebhookUrl(webhookOverride);
+
+      if (error) return err(error);
+    }
+
+    const { event, version } = buildKickEvent(type, body, requestedVersion);
+
+    return json(
+      await deliverKickEvent(core, type, event, {
+        version,
+        webhookUrl: webhookOverride,
+      }),
+    );
   }
 
   if (path.startsWith('/admin/state/')) {

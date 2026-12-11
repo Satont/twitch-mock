@@ -1,6 +1,6 @@
 # TwitchMock
 
-A standalone Twitch API mock for developing and testing Twir and other Twitch integrations. It provides a browser control panel, OAuth and Helix endpoints, EventSub over WebSocket, and a simulated chat. State is held in memory by default; optional SQLite storage keeps it across restarts.
+A standalone Twitch (and Kick EventSub) API mock for developing and testing Twir and other streaming integrations. It provides a browser control panel, Twitch OAuth and Helix endpoints, Twitch EventSub over WebSocket, Kick EventSub over signed webhooks, and a simulated chat. State is held in memory by default; optional SQLite storage keeps it across restarts.
 
 ## Getting started
 
@@ -55,15 +55,16 @@ The GitHub Actions workflow for `Satont/twitch-mock` runs checks on pull request
 
 ## Configuration
 
-| Variable        | Default                     | Purpose                                                                                     |
-| --------------- | --------------------------- | ------------------------------------------------------------------------------------------- |
-| `PORT`          | `7777`                      | OAuth and Helix port; health endpoint is `GET /health`.                                     |
-| `HTTP_ADDR`     | unset                       | Full OAuth and Helix listen address; takes precedence over `PORT`.                          |
-| `WS_ADDR`       | `:8081`                     | EventSub WebSocket listen address; path `/ws`.                                              |
-| `ADMIN_ADDR`    | `:3333`                     | Control panel and admin API listen address.                                                 |
-| `SITE_BASE_URL` | `http://localhost:3005`     | Twir site base URL for the mock OAuth redirect.                                             |
-| `STORAGE`       | `memory`                    | `memory` for ephemeral state or `sqlite` for persistent state.                              |
-| `SQLITE_PATH`   | `./data/twitch-mock.sqlite` | Path to the SQLite database when `STORAGE=sqlite`; Compose uses `/data/twitch-mock.sqlite`. |
+| Variable           | Default                     | Purpose                                                                                           |
+| ------------------ | --------------------------- | ------------------------------------------------------------------------------------------------- |
+| `PORT`             | `7777`                      | OAuth and Helix port; health endpoint is `GET /health`.                                           |
+| `HTTP_ADDR`        | unset                       | Full OAuth and Helix listen address; takes precedence over `PORT`.                                |
+| `WS_ADDR`          | `:8081`                     | EventSub WebSocket listen address; path `/ws`.                                                    |
+| `ADMIN_ADDR`       | `:3333`                     | Control panel and admin API listen address.                                                       |
+| `SITE_BASE_URL`    | `http://localhost:3005`     | Twir site base URL for the mock OAuth redirect.                                                   |
+| `KICK_WEBHOOK_URL` | unset                       | Default destination URL for Kick EventSub webhook POST requests (also editable in `/admin#kick`). |
+| `STORAGE`          | `memory`                    | `memory` for ephemeral state or `sqlite` for persistent state.                                    |
+| `SQLITE_PATH`      | `./data/twitch-mock.sqlite` | Path to the SQLite database when `STORAGE=sqlite`; Compose uses `/data/twitch-mock.sqlite`.       |
 
 An explicit `start({ httpAddr })` option takes precedence over `HTTP_ADDR`; `HTTP_ADDR` takes precedence over `PORT`.
 
@@ -83,6 +84,17 @@ BOT_REFRESH_TOKEN=mock-bot-refresh-token
 ```
 
 Use container service names instead of `localhost` when connecting from a different container. The seeded broadcaster is `12345` / `mockstreamer`; the bot is `67890` / `mockbot`.
+
+### Kick EventSub (Webhooks)
+
+Kick EventSub endpoints are served on the same HTTP API port (default **7777**):
+
+- `GET /public/v1/public-key` — returns the RSA-2048 PEM public key (`{ data: { public_key }, message: "OK" }`) used to verify `Kick-Event-Signature`.
+- `GET /public/v1/events/subscriptions` — lists active webhook subscriptions (optional `?broadcaster_user_id=<id>`).
+- `POST /public/v1/events/subscriptions` — subscribes to one or more Kick events (`method: "webhook"`).
+- `DELETE /public/v1/events/subscriptions?id=<id>` — removes one or more subscriptions by ID.
+
+Configure the webhook target URL via `KICK_WEBHOOK_URL` or in the control panel at `/admin#kick`, then trigger any Kick event to send a signed HTTP `POST` with `Kick-Event-Message-Id`, `Kick-Event-Subscription-Id`, `Kick-Event-Signature` (RSA-SHA256 PKCS#1 v1.5 over `<id>.<timestamp>.<rawBody>`), `Kick-Event-Message-Timestamp`, `Kick-Event-Type`, and `Kick-Event-Version`.
 
 ## Development
 

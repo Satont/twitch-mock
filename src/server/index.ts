@@ -9,6 +9,7 @@ export interface Options {
   wsAddr?: string;
   adminAddr?: string;
   siteBaseURL?: string;
+  kickWebhookUrl?: string;
   storage?: 'memory' | 'sqlite';
   sqlitePath?: string;
 }
@@ -25,6 +26,13 @@ function address(value: string) {
 export function start(options: Options = {}) {
   const storage = new Storage(options.storage, options.sqlitePath);
   const core = new Core(storage);
+  const kickWebhookUrl = options.kickWebhookUrl ?? process.env.KICK_WEBHOOK_URL;
+
+  if (kickWebhookUrl !== undefined && !core.data.kick.webhookUrl) {
+    core.data.kick.webhookUrl = kickWebhookUrl.trim();
+    core.save();
+  }
+
   const servers: ReturnType<typeof Bun.serve>[] = [];
   const timers = new Map<string, ReturnType<typeof setInterval>>();
 

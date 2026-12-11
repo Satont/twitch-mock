@@ -5,6 +5,7 @@ import { admin, applyReward, redemptionEvent, rewardEvent, validateReward } from
 import type { Document } from './storage';
 import { helixHook } from './helix-hooks';
 import { chatMessage, replyFor } from './chat';
+import { kickApi } from './kick';
 
 const json = (value: unknown, status = 200) => Response.json(value, { status });
 
@@ -159,6 +160,8 @@ export async function api(core: Core, req: Request, siteURL: string): Promise<Re
       scopes: bot ? mockScopes : granted(core),
     });
   }
+
+  if (path.startsWith('/public/v1/')) return kickApi(core, req);
 
   if (!path.startsWith('/helix/')) return json({ error: 'not found' }, 404);
   let result: Response;
